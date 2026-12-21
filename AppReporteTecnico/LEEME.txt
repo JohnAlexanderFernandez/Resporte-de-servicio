@@ -10,12 +10,13 @@ Incluye:
   defecto se actualizan al abrir la app o volver a ella.
 - Formulario desplazable verticalmente, tambien al usar el teclado.
 - Firmas dibujadas en pantalla para tecnico y cliente.
+- El formulario se limpia automaticamente despues de guardar un reporte o PDF.
 - Captura opcional de varias fotos como evidencias desde la camara.
 - Historial local de reportes, incluidas sus rutas de evidencias.
 - PDF basado en la hoja del archivo Reporte.xlsx; las fotos se anexan despues
   de la primera pagina sin alterar el formato del reporte.
-- Seleccion del lugar para guardar el PDF, vista previa integrada y opcion para
-  compartirlo directamente por WhatsApp.
+- Seleccion del lugar para guardar el PDF y apertura inmediata de una vista
+  previa integrada.
 
 PARA GENERAR LA APK
 

@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     private static final String PENDING_PDF_KEY = "pending_pdf_path";
 
     private final Map<String, EditText> fields = new LinkedHashMap<>();
+    private ScrollView formScrollView;
     private SignatureView technicianSignature;
     private SignatureView clientSignature;
     private Bitmap templateBitmap;
@@ -159,17 +160,17 @@ public class MainActivity extends Activity {
     }
 
     private void buildForm() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setSmoothScrollingEnabled(true);
-        scroll.setVerticalScrollBarEnabled(true);
-        scroll.setScrollbarFadingEnabled(false);
+        formScrollView = new ScrollView(this);
+        formScrollView.setFillViewport(true);
+        formScrollView.setSmoothScrollingEnabled(true);
+        formScrollView.setVerticalScrollBarEnabled(true);
+        formScrollView.setScrollbarFadingEnabled(false);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(18), dp(20), dp(28));
         page.setBackgroundColor(Color.rgb(244, 247, 251));
-        scroll.addView(page);
+        formScrollView.addView(page);
 
         LinearLayout brandCard = new LinearLayout(this);
         brandCard.setOrientation(LinearLayout.VERTICAL);
@@ -241,7 +242,8 @@ public class MainActivity extends Activity {
         Button continueWithoutPhotos = addButton(page, "Continuar a las firmas");
         TextView signaturesHeading = addSection(page, "Firmas");
         continueWithoutPhotos.setOnClickListener(v ->
-                scroll.post(() -> scroll.smoothScrollTo(0, signaturesHeading.getTop())));
+                formScrollView.post(() ->
+                        formScrollView.smoothScrollTo(0, signaturesHeading.getTop())));
 
         addField(page, "technicianName", "Nombre del técnico", false);
         technicianSignature = addSignature(page, "Firma del técnico");
@@ -260,7 +262,7 @@ public class MainActivity extends Activity {
         Button newReport = addButton(page, "Nuevo reporte");
         newReport.setOnClickListener(v -> confirmNewReport());
 
-        setContentView(scroll);
+        setContentView(formScrollView);
         updateEvidenceStatus();
     }
 
@@ -480,8 +482,15 @@ public class MainActivity extends Activity {
         JSONObject report = readCurrentReport();
         JSONArray reports = getReports();
         reports.put(report);
-        getPreferences(MODE_PRIVATE).edit().putString(REPORTS_KEY, reports.toString()).apply();
-        Toast.makeText(this, "Reporte guardado en este teléfono.", Toast.LENGTH_SHORT).show();
+        if (!getPreferences(MODE_PRIVATE).edit()
+                .putString(REPORTS_KEY, reports.toString()).commit()) {
+            Toast.makeText(this, "No se pudo guardar el reporte en este teléfono.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        resetReportForm();
+        Toast.makeText(this, "Reporte guardado. Formulario listo para uno nuevo.",
+                Toast.LENGTH_SHORT).show();
     }
 
     private JSONObject readCurrentReport() {
@@ -565,21 +574,24 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setMessage("¿Limpiar el formulario actual? Los reportes guardados no se borrarán.")
                 .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Limpiar", (dialog, which) -> {
-                    for (EditText field : fields.values()) {
-                        field.setText("");
-                    }
-                    technicianSignature.clear();
-                    clientSignature.clear();
-                    technicianTimeSelected = false;
-                    clientTimeSelected = false;
-                    evidencePaths.clear();
-                    updateEvidenceStatus();
-                    Calendar now = Calendar.getInstance();
-                    fields.get("date").setText(formatDate(now));
-                    refreshDefaultTimes(now);
-                })
+                .setPositiveButton("Limpiar", (dialog, which) -> resetReportForm())
                 .show();
+    }
+
+    private void resetReportForm() {
+        for (EditText field : fields.values()) {
+            field.setText("");
+        }
+        technicianSignature.clear();
+        clientSignature.clear();
+        technicianTimeSelected = false;
+        clientTimeSelected = false;
+        evidencePaths.clear();
+        updateEvidenceStatus();
+        Calendar now = Calendar.getInstance();
+        fields.get("date").setText(formatDate(now));
+        refreshDefaultTimes(now);
+        formScrollView.post(() -> formScrollView.smoothScrollTo(0, 0));
     }
 
     private void requestPdfLocation() {
@@ -724,11 +736,14 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             Toast.makeText(this, "No se pudo guardar el PDF: " + e.getMessage(),
                     Toast.LENGTH_LONG).show();
-            showPdfActions(generatedPdf);
+            openPdf(generatedPdf);
             return;
         }
         clearPendingPdf(false);
-        showPdfActions(generatedPdf);
+        resetReportForm();
+        Toast.makeText(this, "PDF guardado. Formulario listo para uno nuevo.",
+                Toast.LENGTH_SHORT).show();
+        openPdf(generatedPdf);
     }
 
     private File getPendingPdfFile() {
@@ -821,22 +836,6 @@ public class MainActivity extends Activity {
             }
             output.flush();
         }
-    }
-
-    private Uri getReportUri(File pdfFile) {
-        return FileProvider.getUriForFile(
-                this, getPackageName() + ".fileprovider", pdfFile);
-    }
-
-    private void showPdfActions(File pdfFile) {
-        new AlertDialog.Builder(this)
-                .setTitle("Reporte PDF listo")
-                .setMessage("El archivo se guardó correctamente. ¿Qué deseas hacer?")
-                .setPositiveButton("Ver PDF", (dialog, which) -> openPdf(pdfFile))
-                .setNeutralButton("Compartir por WhatsApp",
-                        (dialog, which) -> sharePdfByWhatsApp(pdfFile))
-                .setNegativeButton("Cerrar", null)
-                .show();
     }
 
     private void openPdf(File pdfFile) {
@@ -967,34 +966,6 @@ public class MainActivity extends Activity {
         });
         dialog.setOnShowListener(shown -> renderCurrentPage.run());
         dialog.show();
-    }
-
-    private void sharePdfByWhatsApp(File pdfFile) {
-        Uri uri = getReportUri(pdfFile);
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("application/pdf");
-        share.putExtra(Intent.EXTRA_STREAM, uri);
-        share.setClipData(android.content.ClipData.newRawUri("Reporte PDF", uri));
-        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        for (String packageName : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) {
-            share.setPackage(packageName);
-            skipClockRefreshOnNextStart = true;
-            try {
-                startActivity(share);
-                return;
-            } catch (ActivityNotFoundException ignored) {
-                skipClockRefreshOnNextStart = false;
-            }
-        }
-        share.setPackage(null);
-        skipClockRefreshOnNextStart = true;
-        try {
-            startActivity(Intent.createChooser(share, "Compartir reporte"));
-        } catch (ActivityNotFoundException e) {
-            skipClockRefreshOnNextStart = false;
-            Toast.makeText(this, "No hay una aplicación disponible para compartir el PDF.",
-                    Toast.LENGTH_LONG).show();
-        }
     }
 
     private PdfDocument createPdf() throws IOException {
@@ -1255,15 +1226,47 @@ public class MainActivity extends Activity {
             int pixelHeight = bitmap.getHeight();
             int[] pixels = new int[pixelWidth * pixelHeight];
             bitmap.getPixels(pixels, 0, pixelWidth, 0, 0, pixelWidth, pixelHeight);
+            int inkLeft = pixelWidth;
+            int inkTop = pixelHeight;
+            int inkRight = -1;
+            int inkBottom = -1;
             for (int i = 0; i < pixels.length; i++) {
                 int pixel = pixels[i];
                 int brightness = (Color.red(pixel) + Color.green(pixel) + Color.blue(pixel)) / 3;
                 int alpha = Math.max(0, 255 - brightness);
                 pixels[i] = Color.argb(alpha, 0, 0, 0);
+                if (brightness < 245) {
+                    int xPixel = i % pixelWidth;
+                    int yPixel = i / pixelWidth;
+                    inkLeft = Math.min(inkLeft, xPixel);
+                    inkTop = Math.min(inkTop, yPixel);
+                    inkRight = Math.max(inkRight, xPixel);
+                    inkBottom = Math.max(inkBottom, yPixel);
+                }
             }
-            bitmap.setPixels(pixels, 0, pixelWidth, 0, 0, pixelWidth, pixelHeight);
-            canvas.drawBitmap(bitmap, null, new RectF(x, y, x + width, y + height), paint);
-            bitmap.recycle();
+            Bitmap processedBitmap = Bitmap.createBitmap(
+                    pixelWidth, pixelHeight, Bitmap.Config.ARGB_8888);
+            try {
+                processedBitmap.setPixels(pixels, 0, pixelWidth, 0, 0, pixelWidth, pixelHeight);
+                if (inkRight >= inkLeft && inkBottom >= inkTop) {
+                    int padding = Math.max(2, Math.round(Math.min(pixelWidth, pixelHeight) * 0.01f));
+                    android.graphics.Rect source = new android.graphics.Rect(
+                            Math.max(0, inkLeft - padding),
+                            Math.max(0, inkTop - padding),
+                            Math.min(pixelWidth, inkRight + padding + 1),
+                            Math.min(pixelHeight, inkBottom + padding + 1));
+                    float scale = Math.min(width / source.width(), height / source.height());
+                    float scaledWidth = source.width() * scale;
+                    float scaledHeight = source.height() * scale;
+                    float left = x + (width - scaledWidth) / 2;
+                    float top = y + (height - scaledHeight) / 2;
+                    RectF target = new RectF(left, top, left + scaledWidth, top + scaledHeight);
+                    canvas.drawBitmap(processedBitmap, source, target, paint);
+                }
+            } finally {
+                processedBitmap.recycle();
+                bitmap.recycle();
+            }
         }
     }
 
