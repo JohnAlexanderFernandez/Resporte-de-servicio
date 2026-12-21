@@ -17,9 +17,12 @@ import android.graphics.pdf.PdfDocument;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.text.InputType;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -70,6 +73,8 @@ public class MainActivity extends Activity {
     private static final String PREFERENCES = "reportes_tecnicos";
     private static final String REPORTS_KEY = "reportes";
     private static final String PENDING_PDF_KEY = "pending_pdf_path";
+    private static final String PENDING_UPDATE_APK_KEY = "pending_update_apk_path";
+    private static final String TAG = "ProcytecReportes";
 
     private final Map<String, EditText> fields = new LinkedHashMap<>();
     private ScrollView formScrollView;
@@ -99,6 +104,7 @@ public class MainActivity extends Activity {
         Calendar openedAt = Calendar.getInstance();
         fields.get("date").setText(formatDate(openedAt));
         refreshDefaultTimes(openedAt);
+        checkForAppUpdates();
     }
 
     @Override
@@ -113,6 +119,107 @@ public class MainActivity extends Activity {
             return;
         }
         refreshDefaultTimes(Calendar.getInstance());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().canRequestPackageInstalls()) {
+            String pendingPath = getPreferences(MODE_PRIVATE)
+                    .getString(PENDING_UPDATE_APK_KEY, "");
+            if (!pendingPath.isEmpty()) {
+                getPreferences(MODE_PRIVATE).edit().remove(PENDING_UPDATE_APK_KEY).apply();
+                installUpdate(new File(pendingPath));
+            }
+        }
+    }
+
+    private void checkForAppUpdates() {
+        AppUpdater.checkForUpdate(this, new AppUpdater.CheckListener() {
+            @Override
+            public void onUpdateAvailable(AppUpdater.UpdateInfo update) {
+                runOnUiThread(() -> {
+                    if (isFinishing()) {
+                        return;
+                    }
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Actualizacion disponible")
+                            .setMessage("Ya puedes instalar Procytec Reportes "
+                                    + update.versionName + ".")
+                            .setNegativeButton("Despues", null)
+                            .setPositiveButton("Descargar", (dialog, which) ->
+                                    downloadUpdate(update))
+                            .show();
+                });
+            }
+
+            @Override
+            public void onError(Exception error) {
+                Log.w(TAG, "No se pudo comprobar si hay actualizaciones.", error);
+            }
+        });
+    }
+
+    private void downloadUpdate(AppUpdater.UpdateInfo update) {
+        Toast.makeText(this, "Descargando la version " + update.versionName + "...",
+                Toast.LENGTH_SHORT).show();
+        AppUpdater.downloadUpdate(this, update, new AppUpdater.DownloadListener() {
+            @Override
+            public void onDownloaded(File apkFile) {
+                runOnUiThread(() -> requestUpdateInstallPermission(apkFile));
+            }
+
+            @Override
+            public void onError(Exception error) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "No se pudo descargar la actualizacion: " + error.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void requestUpdateInstallPermission(File apkFile) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()) {
+            getPreferences(MODE_PRIVATE).edit()
+                    .putString(PENDING_UPDATE_APK_KEY, apkFile.getAbsolutePath()).apply();
+            Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()));
+            try {
+                startActivity(settings);
+                Toast.makeText(this,
+                        "Permite instalar aplicaciones desde esta fuente; al volver seguira la instalacion.",
+                        Toast.LENGTH_LONG).show();
+            } catch (ActivityNotFoundException e) {
+                getPreferences(MODE_PRIVATE).edit().remove(PENDING_UPDATE_APK_KEY).apply();
+                Toast.makeText(this, "No se pudo abrir el permiso de instalacion.",
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        installUpdate(apkFile);
+    }
+
+    private void installUpdate(File apkFile) {
+        if (!apkFile.isFile()) {
+            Toast.makeText(this, "No se encuentra la APK descargada. Busca la actualizacion de nuevo.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        Uri apkUri = FileProvider.getUriForFile(
+                this, getPackageName() + ".fileprovider", apkFile);
+        Intent installer = new Intent(Intent.ACTION_VIEW);
+        installer.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        installer.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            skipClockRefreshOnNextStart = true;
+            startActivity(installer);
+        } catch (ActivityNotFoundException e) {
+            skipClockRefreshOnNextStart = false;
+            Toast.makeText(this, "No hay un instalador disponible para la APK.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void refreshDefaultTimes(Calendar now) {

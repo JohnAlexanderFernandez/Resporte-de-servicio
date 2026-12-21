@@ -17,6 +17,20 @@ Incluye:
   de la primera pagina sin alterar el formato del reporte.
 - Seleccion del lugar para guardar el PDF y apertura inmediata de una vista
   previa integrada.
+- Comprobacion de nuevas versiones publicadas en GitHub al abrir la app.
+
+ACTUALIZACIONES
+
+La app avisa cuando hay una nueva version en GitHub Releases. Android solicita
+confirmar cada instalacion y, la primera vez, permitir que esta app instale
+paquetes.
+
+Para publicar una version nueva, incrementa versionCode y versionName, compila
+la APK y reemplaza AppReporteTecnico/app-debug.apk con el resultado. Incluye
+ese archivo en el commit y subelo a main; GitHub Actions publicara el Release.
+Las APK deben compilarse con la misma clave local de depuracion para que
+Android permita actualizar la instalacion existente. Conserva
+%USERPROFILE%\.android\debug.keystore.
 
 PARA GENERAR LA APK
 
@@ -27,7 +41,11 @@ PARA GENERAR LA APK
 5. La APK de prueba quedara en app\build\outputs\apk\debug\app-debug.apk.
 
 El proyecto incluye Gradle Wrapper 8.9. La primera compilacion necesita
-internet para descargar Gradle y los componentes del SDK; la app funciona
-sin internet una vez instalada.
+internet para descargar Gradle y los componentes del SDK. El formulario y la
+creacion de reportes funcionan sin conexion; la comprobacion de actualizaciones
+requiere internet.
 
-Este directorio contiene el codigo fuente; no incluye una APK compilada.
+AppReporteTecnico/app-debug.apk es la APK versionada que GitHub Actions publica
+en cada Release. Despues de compilar una version nueva, copia el resultado de
+app\build\outputs\apk\debug\app-debug.apk sobre ese archivo antes de subir los
+cambios.

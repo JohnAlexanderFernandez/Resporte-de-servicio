@@ -1,0 +1,88 @@
+name: Publish Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "AppReporteTecnico/app/src/**"
+      - "AppReporteTecnico/app/build.gradle"
+      - "AppReporteTecnico/app-debug.apk"
+      - ".github/workflows/publish-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;35.0.0"
+
+      - name: Validate APK and release version
+        id: version
+        shell: bash
+        run: |
+          gradle_file="AppReporteTecnico/app/build.gradle"
+          apk_file="AppReporteTecnico/app-debug.apk"
+          version_code="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*$/\1/p' "$gradle_file" | head -n 1)"
+          version_name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*$/\1/p' "$gradle_file" | head -n 1)"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+
+          if [[ -z "$version_code" || -z "$version_name" || ! -f "$apk_file" || ! -x "$aapt" ]]; then
+            echo "No se pudo leer la version o encontrar la APK/herramienta aapt." >&2
+            exit 1
+          fi
+
+          apk_info="$("$aapt" dump badging "$apk_file" | head -n 1)"
+          if [[ "$apk_info" != *"name='com.procytec.reportes'"* \
+                || "$apk_info" != *"versionCode='$version_code'"* \
+                || "$apk_info" != *"versionName='$version_name'"* ]]; then
+            echo "La APK incluida no coincide con el paquete/version del codigo fuente." >&2
+            exit 1
+          fi
+
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure source changes include a rebuilt APK
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          CURRENT: ${{ github.sha }}
+        run: |
+          changed_files="$(git diff --name-only "$BEFORE" "$CURRENT")"
+          if echo "$changed_files" | grep -Eq '^AppReporteTecnico/app/(src/|build.gradle)' \
+              && ! echo "$changed_files" | grep -Fxq 'AppReporteTecnico/app-debug.apk'; then
+            echo "Compila la APK y actualiza AppReporteTecnico/app-debug.apk en el mismo commit." >&2
+            exit 1
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          version_name="${{ steps.version.outputs.version_name }}"
+          version_code="${{ steps.version.outputs.version_code }}"
+          tag="v${version_name}"
+          apk_file="AppReporteTecnico/app-debug.apk"
+          release_apk="$RUNNER_TEMP/Procytec_Reportes_v${version_name}.apk"
+          cp "$apk_file" "$release_apk"
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "El release $tag ya existe. Incrementa versionCode y versionName." >&2
+            exit 1
+          fi
+
+          gh release create "$tag" "$release_apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Procytec Reportes v${version_name}" \
+            --notes "versionCode=${version_code}" \
+            --target "$GITHUB_SHA"
