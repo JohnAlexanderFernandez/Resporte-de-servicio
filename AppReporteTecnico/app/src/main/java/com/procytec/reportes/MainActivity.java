@@ -536,7 +536,7 @@ public class MainActivity extends Activity {
 
     private Calendar parseDate(String value) {
         Calendar calendar = Calendar.getInstance();
-        for (String pattern : new String[]{"dd-MMM-yy", "dd-MM-yy"}) {
+        for (String pattern : new String[]{"dd/MM/yyyy", "dd-MMM-yy", "dd-MM-yy"}) {
             try {
                 Date parsed = new SimpleDateFormat(pattern, new Locale("es", "CO")).parse(value);
                 if (parsed != null) {
@@ -568,7 +568,7 @@ public class MainActivity extends Activity {
     }
 
     private String formatDate(Calendar calendar) {
-        return new SimpleDateFormat("dd-MMM-yy", new Locale("es", "CO")).format(calendar.getTime());
+        return new SimpleDateFormat("dd/MM/yyyy", new Locale("es", "CO")).format(calendar.getTime());
     }
 
     private String formatTime(Calendar calendar) {
@@ -1265,7 +1265,7 @@ public class MainActivity extends Activity {
     private void drawTemplateText(Canvas canvas, Paint paint, String text, float x, float y,
                                   float width, float height, float baseline, float maxTextSize) {
         paint.setColor(Color.BLACK);
-        paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
         float size = maxTextSize;
         paint.setTextSize(size);
         while (size > 5 && paint.measureText(text) > width) {
@@ -1283,7 +1283,7 @@ public class MainActivity extends Activity {
                                            float y, float height, float baseline, float maxTextSize) {
         String text = value(key);
         paint.setColor(Color.BLACK);
-        paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
         float size = maxTextSize;
         paint.setTextSize(size);
         while (size > 5 && paint.measureText(text) > right - left - 8) {
@@ -1301,7 +1301,7 @@ public class MainActivity extends Activity {
     private void drawTemplateParagraph(Canvas canvas, Paint paint, String key, float x, float y,
                                        float width, float height, float maxTextSize) {
         paint.setColor(Color.BLACK);
-        paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
         float size = maxTextSize;
         List<String> lines;
         float lineHeight;
