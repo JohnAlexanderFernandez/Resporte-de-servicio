@@ -977,6 +977,10 @@ public class MainActivity extends Activity {
         paint.setColor(Color.BLACK);
         canvas.drawBitmap(templateBitmap, null,
                 new RectF(0, 0, templatePageWidth, templatePageHeight), paint);
+        Paint lineMaskPaint = new Paint();
+        lineMaskPaint.setColor(Color.WHITE);
+        canvas.drawRect(templateX(310), templateY(450),
+                templateX(460), templateY(460), lineMaskPaint);
 
         drawTemplateField(canvas, paint, "ticket", templateX(170), templateY(45),
                 62, 15, templateBaseline(45, 15), 8);
