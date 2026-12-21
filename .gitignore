@@ -1,0 +1,19 @@
+# Android/Gradle generated output
+.gradle/
+**/build/
+.idea/
+*.iml
+local.properties
+
+# Former nested repository metadata
+**/.git.nested-backup/
+
+# Bundled JDK and local caches
+**/oracleJdk-*/
+
+# Local generated APKs
+/*.apk
+
+# Local report files containing potentially sensitive data
+/Reporte.xlsx
+/Reporte*.pdf

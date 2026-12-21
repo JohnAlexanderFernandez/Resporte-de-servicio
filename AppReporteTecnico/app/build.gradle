@@ -1,0 +1,21 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.procytec.reportes"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.procytec.reportes"
+        minSdk 23
+        targetSdk 35
+        versionCode 7
+        versionName "1.6"
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.15.0"
+    implementation "androidx.exifinterface:exifinterface:1.3.7"
+}

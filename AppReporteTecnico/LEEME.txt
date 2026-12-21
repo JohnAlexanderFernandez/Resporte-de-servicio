@@ -1,0 +1,32 @@
+APP DE REPORTES TECNICOS
+
+Este proyecto genera una aplicacion Android sencilla basada en el formato
+"Reporte tecnico en sitio". Funciona sin conexion a internet y guarda los
+reportes y las firmas en el almacenamiento privado de la aplicacion.
+
+Incluye:
+- El logo de Procytec en la pantalla y como icono de la aplicacion.
+- Campos de fecha y hora con selectores de calendario y reloj; las horas por
+  defecto se actualizan al abrir la app o volver a ella.
+- Formulario desplazable verticalmente, tambien al usar el teclado.
+- Firmas dibujadas en pantalla para tecnico y cliente.
+- Captura opcional de varias fotos como evidencias desde la camara.
+- Historial local de reportes, incluidas sus rutas de evidencias.
+- PDF basado en la hoja del archivo Reporte.xlsx; las fotos se anexan despues
+  de la primera pagina sin alterar el formato del reporte.
+- Seleccion del lugar para guardar el PDF, vista previa integrada y opcion para
+  compartirlo directamente por WhatsApp.
+
+PARA GENERAR LA APK
+
+1. Instala Android Studio y Android SDK Platform 35. Usa JDK 17.
+2. Abre en Android Studio la carpeta AppReporteTecnico.
+3. Espera a que termine la sincronizacion de Gradle.
+4. Selecciona Build > Build Bundle(s) / APK(s) > Build APK(s).
+5. La APK de prueba quedara en app\build\outputs\apk\debug\app-debug.apk.
+
+El proyecto incluye Gradle Wrapper 8.9. La primera compilacion necesita
+internet para descargar Gradle y los componentes del SDK; la app funciona
+sin internet una vez instalada.
+
+Este directorio contiene el codigo fuente; no incluye una APK compilada.
