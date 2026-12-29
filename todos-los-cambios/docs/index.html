@@ -1,0 +1,102 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Procytec Reportes</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<style>
+body{margin:0;font:16px -apple-system,sans-serif;background:#f4f7fb;color:#283648;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:600px;margin:auto;padding:16px}
+h1{color:#19375c;font-size:22px}h2{font-size:16px;color:#194b7d;background:#e4eef9;padding:10px;border-radius:8px}
+label{display:block;margin-top:10px;font-size:14px}
+input,textarea,canvas{box-sizing:border-box;width:100%;font:inherit;border:1px solid #d6dee8;border-radius:8px;padding:10px;background:#fff;color:#000}
+canvas{height:140px;padding:0;touch-action:none}
+button{width:100%;margin-top:8px;padding:14px;border:0;border-radius:10px;background:#205791;color:#fff;font:inherit}
+button.s{background:#e4eef9;color:#194b7d}
+#fotos img{width:30%;margin:4px 1%}
+</style></head><body><main>
+<h1>Reporte técnico</h1><div id="form"></div>
+<h2>Evidencias (opcional)</h2><input type="file" id="foto" accept="image/*" multiple><div id="fotos"></div>
+<h2>Firmas</h2><div id="firmas"></div>
+<button id="pdf">Generar y compartir PDF</button><button id="guardar">Guardar reporte</button>
+<button id="nuevo" class="s">Nuevo reporte</button>
+<h2>Reportes guardados</h2><div id="lista"></div>
+</main><script src="pdf-lib.min.js"></script><script>
+const $=id=>document.getElementById(id);
+const CAMPOS=[['ticket','Ticket No.'],['company','Empresa'],['contact','Contacto'],['location','Dirección / sede'],['date','Fecha','date'],['startTime','Hora de inicio','time'],['endTime','Hora de fin','time'],['equipmentType','Tipo de equipo'],['brand','Marca'],['model','Modelo'],['serial','Serial'],['failure','Falla / solicitud','area'],['analysis','Análisis: causa del daño','area'],['solution','Solución','area'],['technicianName','Nombre del técnico'],['clientName','Nombre del cliente']];
+for(const [k,t,tipo] of CAMPOS){const l=document.createElement('label');l.textContent=t;const i=document.createElement(tipo=='area'?'textarea':'input');i.id=k;if(tipo=='area')i.rows=4;else i.type=tipo||'text';l.append(i);$('form').append(l)}
+let id=0,fotos=[],timer,pdfListo;
+const db=new Promise((ok,no)=>{const r=indexedDB.open('procytec',1);r.onupgradeneeded=()=>r.result.createObjectStore('r');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function tx(modo,fn){const d=await db;return new Promise((ok,no)=>{const t=d.transaction('r',modo),q=fn(t.objectStore('r'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})}
+
+function firma(nombre){const l=document.createElement('label');l.textContent=nombre;const c=document.createElement('canvas');c.width=600;c.height=280;
+const b=document.createElement('button');b.className='s';b.textContent='Borrar firma';$('firmas').append(l,c,b);
+const x=c.getContext('2d');let p=null;const f={c,x,hay:false,data:()=>f.hay?c.toDataURL():'',
+limpiar(){x.clearRect(0,0,600,280);f.hay=false},
+poner(u){f.limpiar();if(!u)return Promise.resolve();f.hay=true;const im=new Image();im.src=u;return im.decode().then(()=>x.drawImage(im,0,0))}};
+const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*600/r.width,(e.clientY-r.top)*280/r.height]};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);p=pos(e)};
+c.onpointermove=e=>{if(!p)return;const q=pos(e);x.lineWidth=4;x.lineCap='round';x.beginPath();x.moveTo(...p);x.lineTo(...q);x.stroke();p=q;f.hay=true;pdfListo=null};
+c.onpointerup=c.onpointercancel=()=>{p=null;borrador()};
+b.onclick=()=>{f.limpiar();pdfListo=null;borrador()};return f}
+const tec=firma('Firma del técnico'),cli=firma('Firma del cliente');
+
+const leer=()=>({id,fotos,tec:tec.data(),cli:cli.data(),...Object.fromEntries(CAMPOS.map(([k])=>[k,$(k).value]))});
+const hayDatos=()=>fotos.length||tec.hay||cli.hay||CAMPOS.some(([k,,t])=>t!='date'&&t!='time'&&$(k).value.trim());
+function verFotos(){$('fotos').replaceChildren(...fotos.map((u,n)=>{const i=new Image();i.src=u;i.onclick=()=>{if(confirm('¿Quitar esta foto?')){fotos.splice(n,1);pdfListo=null;verFotos();borrador()}};return i}))}
+async function poner(r){id=r.id;fotos=[...r.fotos];for(const [k] of CAMPOS)$(k).value=r[k]||'';verFotos();pdfListo=null;await Promise.all([tec.poner(r.tec),cli.poner(r.cli)])}
+function limpio(){const d=new Date(),z=n=>String(n).padStart(2,'0'),h=z(d.getHours())+':'+z(d.getMinutes());
+return poner({id:0,fotos:[],date:`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`,startTime:h,endTime:h})}
+function borrador(){clearTimeout(timer);timer=setTimeout(guardarBorrador,400)}
+const guardarBorrador=()=>tx('readwrite',s=>s.put(leer(),'draft'));
+async function guardar(){if(!hayDatos())return;if(!id)id=Date.now();await tx('readwrite',s=>s.put(leer(),id));await guardarBorrador();await listar()}
+async function listar(){const todos=(await tx('readonly',s=>s.getAll(IDBKeyRange.lowerBound(0)))).reverse();
+$('lista').replaceChildren(...todos.map(r=>{const b=document.createElement('button');b.className='s';b.textContent=`${r.company||'Sin empresa'}, ${r.date}, ${r.ticket||'sin ticket'}`;
+b.onclick=()=>intentar(async()=>{await guardar();await poner(await tx('readonly',s=>s.get(r.id)));await guardarBorrador();scrollTo(0,0)});return b}))}
+const intentar=fn=>fn().catch(e=>alert('No se pudo completar: '+e.message));
+
+async function crearPdf(r){const {PDFDocument,StandardFonts,rgb}=PDFLib;
+const doc=await PDFDocument.load(await (await fetch('formato.pdf')).arrayBuffer());
+const font=await doc.embedFont(StandardFonts.HelveticaBold),pg=doc.getPage(0),H=792;
+const X=v=>45.3543+(v-8.5)*.9948,Y=v=>25.5118+v*.932;
+const limpia=t=>(t||'').replace(/[^\n\x20-\x7e\xa0-\xff]/g,'');
+const escribe=(t,x,y,s)=>pg.drawText(t,{x,y:H-y,size:s,font});
+function campo(t,x,top,w,s=9,centro=false,alto=15){t=limpia(t).replace(/\n/g,' ');while(s>5&&font.widthOfTextAtSize(t,s)>w)s-=.5;
+while(t&&font.widthOfTextAtSize(t,s)>w)t=t.slice(0,-1);
+escribe(t,centro?x+(w-font.widthOfTextAtSize(t,s))/2:x,Y(top+alto*.72),s)}
+function parrafo(t,top,alto,nombre){for(let s=9;s>=5.5;s-=.5){const ls=[];for(const par of limpia(t).split('\n')){let l='';for(const ch of par.split(/(\s+)/)){
+if(font.widthOfTextAtSize(l+ch,s)<=440){l+=ch;continue}if(l)ls.push(l);l=ch.trimStart();
+while(font.widthOfTextAtSize(l,s)>440){let n=l.length;while(font.widthOfTextAtSize(l.slice(0,n),s)>440)n--;ls.push(l.slice(0,n));l=l.slice(n)}}ls.push(l)}
+const lh=Math.max(s*1.2,10.5);if(ls.length*lh<=alto){ls.forEach((l,n)=>escribe(l,X(112)+4,Y(top)+2+Math.max(s,10.5)+n*lh,s));return}}
+throw new Error(`acorta el texto de "${nombre}"`)}
+pg.drawRectangle({x:X(310),y:H-Y(460),width:X(460)-X(310),height:Y(460)-Y(450),color:rgb(1,1,1)});
+const fecha=(r.date||'').split('-').reverse().join('/');
+const hora=h=>h?`${String(h.slice(0,2)%12||12).padStart(2,'0')}:${h.slice(3)} ${h.slice(0,2)<12?'a. m.':'p. m.'}`:'';
+campo(r.ticket,X(170),45,62,8);campo(r.company,X(77),60,248);campo(r.contact,X(77),75,248);campo(r.location,X(85.5),90,239);
+campo(fecha,X(425),60,134,8);campo(hora(r.startTime),X(476),75,83,8);campo(hora(r.endTime),X(476),90,83,8);
+[['equipmentType',8.5,155],['brand',155,258],['model',258,377.5],['serial',377.5,561]].forEach(([k,a,b])=>campo(r[k],X(a)+4,124,X(b)-X(a)-8,9,true,14));
+parrafo(r.failure,160,26,'Falla');parrafo(r.analysis,190,26,'Análisis');parrafo(r.solution,220,135,'Solución');
+for(const [f,x,w] of [[tec,82,145],[cli,262,198]]){if(!f.hay)continue;const d=f.x.getImageData(0,0,600,280).data;let a=600,b=280,c=0,e=0;
+for(let i=3;i<d.length;i+=4)if(d[i]>10){const px=(i>>2)%600,py=(i>>2)/600|0;a=Math.min(a,px);b=Math.min(b,py);c=Math.max(c,px);e=Math.max(e,py)}
+const t=document.createElement('canvas');t.width=c-a+1;t.height=e-b+1;t.getContext('2d').drawImage(f.c,a,b,t.width,t.height,0,0,t.width,t.height);
+const im=await doc.embedPng(t.toDataURL()),k=Math.min(w/t.width,30/t.height);
+pg.drawImage(im,{x:X(x)+(w-t.width*k)/2,y:H-Y(363.5)-30+(30-t.height*k)/2,width:t.width*k,height:t.height*k})}
+campo('Nombre: '+r.technicianName,X(77),432.5,162,9,false,14);campo('Nombre: '+r.clientName,X(258),432.5,214,9,false,14);
+for(const [n,u] of r.fotos.entries()){const p=doc.addPage([612,792]),im=await doc.embedJpg(u),k=Math.min(540/im.width,668/im.height);
+p.drawText('EVIDENCIAS FOTOGRÁFICAS',{x:40,y:750,size:17,font,color:rgb(.1,.22,.36)});p.drawText(`Evidencia ${n+1} de ${r.fotos.length}`,{x:40,y:727,size:11,font});
+p.drawImage(im,{x:36+(540-im.width*k)/2,y:36+(668-im.height*k)/2,width:im.width*k,height:im.height*k})}
+return doc.save()}
+
+$('foto').onchange=e=>intentar(async()=>{for(const file of e.target.files){const im=new Image();im.src=URL.createObjectURL(file);await im.decode();
+const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+fotos.push(c.toDataURL('image/jpeg',.8));URL.revokeObjectURL(im.src)}e.target.value='';pdfListo=null;verFotos();await guardarBorrador()});
+$('form').oninput=()=>{pdfListo=null;$('pdf').textContent='Generar y compartir PDF';borrador()};
+$('guardar').onclick=()=>intentar(async()=>{if(!hayDatos())return alert('No hay datos para guardar.');await guardar();await limpio();await guardarBorrador();alert('Reporte guardado.')});
+$('nuevo').onclick=()=>intentar(async()=>{await guardar();await limpio();await guardarBorrador();scrollTo(0,0)});
+// iOS solo permite compartir justo después de un toque: se prepara y luego se comparte.
+$('pdf').onclick=()=>intentar(async()=>{const b=$('pdf');
+if(!pdfListo){if(!hayDatos())return alert('Completa los datos del reporte.');await guardar();const r=leer();
+pdfListo=new File([await crearPdf(r)],`Reporte_${(r.company||'reporte').replace(/[^\w-]/g,'_')}_${r.ticket.replace(/[^\w-]/g,'_')}.pdf`,{type:'application/pdf'});b.textContent='Compartir PDF';return}
+if(navigator.canShare?.({files:[pdfListo]}))await navigator.share({files:[pdfListo]}).catch(e=>{if(e.name!='AbortError')throw e});
+else{const a=document.createElement('a');a.href=URL.createObjectURL(pdfListo);a.download=pdfListo.name;a.click()}});
+addEventListener('pagehide',guardarBorrador);
+intentar(async()=>{const d=await tx('readonly',s=>s.get('draft'));await limpio();if(d&&(d.id||d.fotos.length||d.tec||d.cli||d.company||d.ticket||d.failure||d.solution||d.contact))await poner(d);await listar();navigator.storage?.persist?.()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
