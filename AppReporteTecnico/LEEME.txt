@@ -49,3 +49,14 @@ AppReporteTecnico/app-debug.apk es la APK versionada que GitHub Actions publica
 en cada Release. Despues de compilar una version nueva, copia el resultado de
 app\build\outputs\apk\debug\app-debug.apk sobre ese archivo antes de subir los
 cambios.
+
+VERSION PARA IPHONE
+
+El proyecto tambien incluye una version web instalable para iPhone en
+todos-los-cambios/docs. GitHub Actions la publica en GitHub Pages cuando se
+activa Pages con la opcion "GitHub Actions" en Settings > Pages. La direccion
+sera https://johnalexanderfernandez.github.io/Resporte-de-servicio/.
+
+Abre esa direccion en Safari, toca Compartir y selecciona "Agregar a inicio".
+La app funciona sin conexion despues de la primera carga. Para crear PDFs,
+usa "Generar y compartir PDF".
