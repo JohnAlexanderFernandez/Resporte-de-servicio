@@ -12,6 +12,9 @@ input,textarea,canvas{box-sizing:border-box;width:100%;font:inherit;border:1px s
 canvas{height:140px;padding:0;touch-action:none}
 button{width:100%;margin-top:8px;padding:14px;border:0;border-radius:10px;background:#205791;color:#fff;font:inherit}
 button.s{background:#e4eef9;color:#194b7d}
+.reporte{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;margin-top:8px}
+.reporte button{width:auto;margin:0;padding:10px}
+.reporte .titulo{font-size:14px;overflow-wrap:anywhere}
 #fotos img{width:30%;margin:4px 1%}
 </style></head><body><main>
 <h1>Reporte técnico</h1><div id="form"></div>
@@ -43,15 +46,20 @@ const tec=firma('Firma del técnico'),cli=firma('Firma del cliente');
 const leer=()=>({id,fotos,tec:tec.data(),cli:cli.data(),...Object.fromEntries(CAMPOS.map(([k])=>[k,$(k).value]))});
 const hayDatos=()=>fotos.length||tec.hay||cli.hay||CAMPOS.some(([k,,t])=>t!='date'&&t!='time'&&$(k).value.trim());
 function verFotos(){$('fotos').replaceChildren(...fotos.map((u,n)=>{const i=new Image();i.src=u;i.onclick=()=>{if(confirm('¿Quitar esta foto?')){fotos.splice(n,1);pdfListo=null;verFotos();borrador()}};return i}))}
-async function poner(r){id=r.id;fotos=[...r.fotos];for(const [k] of CAMPOS)$(k).value=r[k]||'';verFotos();pdfListo=null;await Promise.all([tec.poner(r.tec),cli.poner(r.cli)])}
+async function poner(r){id=r.id;fotos=[...r.fotos];$('guardar').textContent=id?'Actualizar reporte':'Guardar reporte';for(const [k] of CAMPOS)$(k).value=r[k]||'';verFotos();pdfListo=null;await Promise.all([tec.poner(r.tec),cli.poner(r.cli)])}
 function limpio(){const d=new Date(),z=n=>String(n).padStart(2,'0'),h=z(d.getHours())+':'+z(d.getMinutes());
 return poner({id:0,fotos:[],date:`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`,startTime:h,endTime:h})}
 function borrador(){clearTimeout(timer);timer=setTimeout(guardarBorrador,400)}
 const guardarBorrador=()=>tx('readwrite',s=>s.put(leer(),'draft'));
 async function guardar(){if(!hayDatos())return;if(!id)id=Date.now();await tx('readwrite',s=>s.put(leer(),id));await guardarBorrador();await listar()}
-async function listar(){const todos=(await tx('readonly',s=>s.getAll(IDBKeyRange.lowerBound(0)))).reverse();
-$('lista').replaceChildren(...todos.map(r=>{const b=document.createElement('button');b.className='s';b.textContent=`${r.company||'Sin empresa'}, ${r.date}, ${r.ticket||'sin ticket'}`;
-b.onclick=()=>intentar(async()=>{await guardar();await poner(await tx('readonly',s=>s.get(r.id)));await guardarBorrador();scrollTo(0,0)});return b}))}
+async function listar(){const todos=(await tx('readonly',s=>s.getAll(IDBKeyRange.bound(1,Number.MAX_SAFE_INTEGER)))).reverse();
+$('lista').replaceChildren(...todos.map(r=>{const fila=document.createElement('div');fila.className='reporte';
+const titulo=document.createElement('span');titulo.className='titulo';titulo.textContent=`${r.company||'Sin empresa'}, ${r.date}, ${r.ticket||'sin ticket'}`;
+const editar=document.createElement('button');editar.className='s';editar.textContent='Editar';editar.onclick=()=>intentar(async()=>{await guardar();await poner(await tx('readonly',s=>s.get(r.id)));await guardarBorrador();scrollTo(0,0)});
+const borrar=document.createElement('button');borrar.className='s';borrar.textContent='Borrar';borrar.setAttribute('aria-label',`Borrar reporte de ${r.company||'Sin empresa'}, ${r.date}`);
+borrar.onclick=()=>intentar(async()=>{if(!confirm(`¿Borrar el reporte de ${r.company||'Sin empresa'} del ${r.date}? Esta acción no se puede deshacer.`))return;
+await tx('readwrite',s=>s.delete(r.id));const d=await tx('readonly',s=>s.get('draft'));if(id===r.id||d?.id===r.id){if(id===r.id)await limpio();await guardarBorrador()}await listar()});
+fila.append(titulo,editar,borrar);return fila}))}
 const intentar=fn=>fn().catch(e=>alert('No se pudo completar: '+e.message));
 
 async function crearPdf(r){const {PDFDocument,StandardFonts,rgb}=PDFLib;
